@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarDays, Moon, Sun, Download, Upload, Settings2, Heart, Clock3, Sparkles, X, Check } from 'lucide-react'
+import { Capacitor, registerPlugin } from '@capacitor/core'
+import { CalendarDays, Moon, Sun, Download, Upload, Settings2, Heart, Clock3, Sparkles, X, Check, Smartphone } from 'lucide-react'
 
 type EventItem = { id: string; title: string; date: string; note?: string }
+type LifeWallpaperPlugin = {
+  setData(options: { dob: string; lifespan: number; theme: 'dark' | 'light' }): Promise<void>
+  openPicker(): Promise<void>
+}
+const LifeWallpaper = registerPlugin<LifeWallpaperPlugin>('LifeWallpaper')
 type AppData = { dob: string; lifespan: number; theme: 'dark' | 'light'; events: EventItem[]; notes: Record<string, string> }
 const KEY = 'my-life-calendar-v1'
 const defaultData: AppData = { dob: '', lifespan: 90, theme: 'dark', events: [], notes: {} }
@@ -25,6 +31,7 @@ export default function App() {
   const [data, setData] = useState<AppData>(loadData)
   const [tab, setTab] = useState<'life' | 'events'>('life')
   const [showSettings, setShowSettings] = useState(false)
+  const [wallpaperBusy, setWallpaperBusy] = useState(false)
   const [eventTitle, setEventTitle] = useState('')
   const [eventDate, setEventDate] = useState('')
   const [selectedWeek, setSelectedWeek] = useState<number | null>(null)
@@ -33,6 +40,11 @@ export default function App() {
 
   useEffect(() => { localStorage.setItem(KEY, JSON.stringify(data)) }, [data])
   useEffect(() => { document.documentElement.dataset.theme = data.theme }, [data.theme])
+  useEffect(() => {
+    if (Capacitor.isNativePlatform() && data.dob) {
+      LifeWallpaper.setData({ dob: data.dob, lifespan: data.lifespan, theme: data.theme }).catch(console.warn)
+    }
+  }, [data.dob, data.lifespan, data.theme])
 
   const birth = useMemo(() => data.dob ? dateFromISO(data.dob) : null, [data.dob])
   const totalWeeks = data.lifespan * 52
@@ -44,6 +56,27 @@ export default function App() {
     (new Date(today.getFullYear() + 1, 0, 1).getTime() - new Date(today.getFullYear(), 0, 1).getTime()) * 100
 
   function update(patch: Partial<AppData>) { setData(prev => ({ ...prev, ...patch })) }
+  async function setLiveWallpaper() {
+    if (!Capacitor.isNativePlatform()) {
+      alert('Install the Android APK to use the live wallpaper feature.')
+      return
+    }
+    if (!data.dob) {
+      alert('Please add your date of birth first.')
+      setShowSettings(true)
+      return
+    }
+    try {
+      setWallpaperBusy(true)
+      await LifeWallpaper.setData({ dob: data.dob, lifespan: data.lifespan, theme: data.theme })
+      await LifeWallpaper.openPicker()
+    } catch (error) {
+      console.error('Live wallpaper error:', error)
+      alert('Could not open the Android wallpaper preview. Please try again.')
+    } finally {
+      setWallpaperBusy(false)
+    }
+  }
   function exportBackup() {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
@@ -133,6 +166,26 @@ export default function App() {
           <div className="quote-rule"/>
           <span className="quote-caption">ONE WEEK AT A TIME</span>
         </div>
+      </section>
+
+
+      <section className="wallpaper-panel">
+        <div className="wallpaper-copy">
+          <span className="eyebrow">YOUR HOME SCREEN</span>
+          <h2>Keep your weeks in view</h2>
+          <p>Use your life calendar as an Android live wallpaper. The highlighted week moves forward automatically as each week passes.</p>
+        </div>
+        <div className="wallpaper-mini-preview" aria-hidden="true">
+          <div className="wallpaper-mini-heading"><span>YOUR LIFE IN WEEKS</span><strong>{data.dob ? `${progress.toFixed(1)}%` : '90 YEARS'}</strong></div>
+          <div className="wallpaper-mini-grid">
+            {Array.from({ length: 260 }, (_, i) => <i key={i} className={data.dob && i < Math.min(260, livedWeeks) ? 'lived' : data.dob && i === livedWeeks ? 'current' : ''} />)}
+          </div>
+          <small>ONE WEEK AT A TIME</small>
+        </div>
+        <button className="primary-btn wallpaper-action" onClick={setLiveWallpaper} disabled={wallpaperBusy}>
+          <Smartphone size={16} /> {wallpaperBusy ? 'Opening Android…' : 'Set as live wallpaper'}
+        </button>
+        <p className="wallpaper-note">Android will show a preview. Tap “Set wallpaper” there to apply it.</p>
       </section>
 
       <section className="backup-panel">

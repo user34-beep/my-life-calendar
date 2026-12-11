@@ -58,3 +58,14 @@ This first version stores data locally and supports manual JSON export/import. I
 - Life expectancy is a personal planning horizon, not a prediction.
 - The app currently creates regular app screens, not a live Android wallpaper service.
 - Google Fonts are used for typography when internet is available; system fallback fonts are used offline.
+
+
+## Android live wallpaper (v2)
+
+Set your date of birth in the app, tap **Set as live wallpaper**, then confirm
+**Set wallpaper** in Android's preview. The native wallpaper displays the
+life-in-weeks grid and recalculates the current week automatically while active.
+The app syncs your date of birth, lifespan, and theme to Android preferences.
+
+GitHub Actions runs `scripts/patch-android-live-wallpaper.mjs` after creating
+the Capacitor Android project and before syncing/building it.
